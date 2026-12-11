@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import (
   DataUpdateCoordinator,
   UpdateFailed,
 )
+from homeassistant.util import dt as dt_util
 
 from .api import (
   Pickup,
@@ -24,9 +25,12 @@ from .const import ATTRIBUTION, DOMAIN, LOCATION_ID, LOGGER
 
 PLATFORMS: list[Platform] = [
   Platform.CALENDAR,
+  Platform.SENSOR,
 ]
 
 STORAGE_VERSION = 1
+# TRV only lists upcoming pickups, so keep past ones ourselves for this long.
+HISTORY_DAYS = 90
 
 
 def _storage_key(entry: ConfigEntry) -> str:
@@ -86,25 +90,36 @@ class TRVDataUpdateCoordinator(DataUpdateCoordinator[list[Pickup]]):
 
   async def _async_update_data(self) -> list[Pickup]:
     """Fetch the pickup calendar, falling back to the last known one while TRV is down."""
+    known = self.data if self.data is not None else await self._async_load_cache()
     try:
-      pickups = await self.client.async_get_pickups(self.location_id)
+      fetched = await self.client.async_get_pickups(self.location_id)
     except TRVApiClientError as exception:
-      cached = self.data if self.data is not None else await self._async_load_cache()
-      if cached is None:
+      if known is None:
         raise UpdateFailed(str(exception)) from exception
       if not self._using_cache:
         LOGGER.warning("TRV is unavailable, showing the last known calendar: %s", exception)
         self._using_cache = True
-      return cached
+      return self._prune(known)
 
     if self._using_cache:
       LOGGER.info("TRV is available again")
       self._using_cache = False
+
+    # Past pickups come from what we already had, upcoming ones from TRV.
+    today = dt_util.now().date()
+    past = {pickup for pickup in known or [] if pickup.day < today}
+    pickups = self._prune(sorted(past | set(fetched)))
     if pickups != self.data:
       await self._store.async_save(
         [{"day": pickup.day.isoformat(), "waste_type": pickup.waste_type} for pickup in pickups]
       )
     return pickups
+
+  @staticmethod
+  def _prune(pickups: list[Pickup]) -> list[Pickup]:
+    """Drop pickups older than the history window."""
+    oldest = dt_util.now().date() - timedelta(days=HISTORY_DAYS)
+    return [pickup for pickup in pickups if pickup.day >= oldest]
 
   async def _async_load_cache(self) -> list[Pickup] | None:
     """Load the last known calendar from disk."""
