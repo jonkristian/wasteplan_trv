@@ -8,5 +8,5 @@
   "documentation": "https://github.com/jonkristian/wasteplan_trv",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/jonkristian/wasteplan_trv/issues",
-  "version": "2.1.0"
+  "version": "2.2.0"
 }
