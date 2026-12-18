@@ -23,5 +23,11 @@
     "abort": {
       "already_configured": "This location is already configured."
     }
+  },
+  "issues": {
+    "location_not_found": {
+      "title": "Address not found at TRV",
+      "description": "Trondheim Renholdsverk has replaced the API this integration uses, and the address {address} could not be found there. Remove this Wasteplan TRV entry and add it again by searching for your address."
+    }
   }
 }
