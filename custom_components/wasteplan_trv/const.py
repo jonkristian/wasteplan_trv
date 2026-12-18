@@ -10,3 +10,8 @@ ATTRIBUTION = "Data provided by Trondheim Renholdsverk"
 CALENDAR_NAME = "calendar_name"
 LOCATION_NAME = "address"
 LOCATION_ID = "location"
+
+# Which TRV API the entry's location ID belongs to. Entries made before trv/v1 have no
+# value and get their ID looked up again from the address at setup.
+LOCATION_API = "location_api"
+LOCATION_API_VERSION = "trv/v1"

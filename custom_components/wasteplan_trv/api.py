@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime
+from datetime import date
 from typing import Any, NamedTuple
 
 import aiohttp
+from homeassistant.util import slugify
 
-API_BASE_URL = "https://trv.no/wp-json/wasteplan/v2"
+# The endpoints behind trv.no/plan. They replaced wasteplan/v2 (the old "Tømmeplan
+# Trondheim" app) for 2027, with new location IDs.
+API_BASE_URL = "https://trv.no/wp-json/trv/v1"
 REQUEST_TIMEOUT = 10
 
 
@@ -24,6 +27,13 @@ class Pickup(NamedTuple):
 
   day: date
   waste_type: str
+  # Stable slug for the waste type, e.g. "papp_og_papir"; the label can change.
+  key: str
+
+
+def waste_type_key(value: str) -> str:
+  """Normalize a TRV fraction key, or a label when there is no key, to a slug."""
+  return slugify(value)
 
 
 class TRVApiClient:
@@ -35,7 +45,7 @@ class TRVApiClient:
 
   async def async_lookup_address(self, address: str) -> dict[str, str]:
     """Search TRV for an address. Returns a mapping of location ID to address."""
-    data = await self._api_wrapper(f"{API_BASE_URL}/adress", params={"s": address})
+    data = await self._api_wrapper(f"{API_BASE_URL}/adresse-sok", params={"s": address})
     try:
       return {location["id"]: location["adresse"] for location in data}
     except (KeyError, TypeError) as exception:
@@ -43,11 +53,19 @@ class TRVApiClient:
 
   async def async_get_pickups(self, location_id: str) -> list[Pickup]:
     """Get the upcoming pickups for a location, sorted by date."""
-    data = await self._api_wrapper(f"{API_BASE_URL}/calendar/{location_id}")
+    data = await self._api_wrapper(f"{API_BASE_URL}/tommeplan/{location_id}")
     try:
+      if (status := data["status"]) != "ok":
+        raise TRVApiClientCommunicationError(f"TRV reported status {status!r}")
       pickups = [
-        Pickup(datetime.fromisoformat(item["dato"]).date(), item["fraksjon"])
-        for item in data["calendar"] or []
+        Pickup(
+          date.fromisoformat(collection["date"]),
+          fraction["label"],
+          waste_type_key(fraction.get("key") or fraction["label"]),
+        )
+        for month in data["months"] or []
+        for collection in month["collections"] or []
+        for fraction in collection["fractions"] or []
       ]
     except (KeyError, TypeError, ValueError) as exception:
       raise TRVApiClientError(f"Unexpected calendar data from TRV: {exception!r}") from exception
@@ -60,7 +78,7 @@ class TRVApiClient:
         async with self._session.get(url, params=params) as response:
           if response.status >= 400:
             message = f"TRV returned HTTP {response.status}"
-            # TRV puts the useful part ("API timeout", "no calendar items found") in a JSON body.
+            # TRV puts the useful part (e.g. "status": "not_found") in a JSON body.
             if response.content_type == "application/json":
               message += f": {(await response.text()).strip()[:200]}"
             raise TRVApiClientCommunicationError(message)

@@ -23,5 +23,11 @@
     "abort": {
       "already_configured": "Denne lokasjonen er allerede lagt til."
     }
+  },
+  "issues": {
+    "location_not_found": {
+      "title": "Fant ikke adressen hos TRV",
+      "description": "Trondheim Renholdsverk har byttet ut API-et denne integrasjonen bruker, og adressen {address} ble ikke funnet der. Fjern denne Wasteplan TRV-oppføringen og legg den til på nytt ved å søke etter adressen din."
+    }
   }
 }

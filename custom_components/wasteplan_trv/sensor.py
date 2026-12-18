@@ -10,18 +10,17 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
-from homeassistant.util import slugify
 
 from . import TRVDataUpdateCoordinator, TRVEntity
 from .const import CALENDAR_NAME, DOMAIN, LOCATION_ID
 
-# Icons for the waste types TRV uses; anything else gets the default.
+# Icons for the waste types TRV uses, by key; anything else gets the default.
 WASTE_ICONS = {
   "matavfall": "mdi:food-apple-outline",
   "restavfall": "mdi:trash-can-outline",
-  "papp og papir": "mdi:package-variant",
+  "papp_og_papir": "mdi:package-variant",
   "plastemballasje": "mdi:recycle",
-  "glass- og metallemballasje": "mdi:bottle-wine-outline",
+  "glass_og_metallemballasje": "mdi:bottle-wine-outline",
 }
 DEFAULT_ICON = "mdi:delete-empty"
 
@@ -35,11 +34,12 @@ async def async_setup_entry(
 
   @callback
   def _add_new_waste_types() -> None:
-    new = {pickup.waste_type for pickup in coordinator.data} - known
-    if new:
+    # Name each sensor after the latest label TRV uses for its key.
+    labels = {pickup.key: pickup.waste_type for pickup in coordinator.data}
+    if new := labels.keys() - known:
       known.update(new)
       async_add_entities(
-        TRVNextPickupSensor(coordinator, entry, waste_type) for waste_type in sorted(new)
+        TRVNextPickupSensor(coordinator, entry, key, labels[key]) for key in sorted(new)
       )
 
   _add_new_waste_types()
@@ -55,14 +55,17 @@ class TRVNextPickupSensor(TRVEntity, SensorEntity):
     self,
     coordinator: TRVDataUpdateCoordinator,
     entry: ConfigEntry,
+    key: str,
     waste_type: str,
   ) -> None:
     """Initialize the sensor."""
     super().__init__(coordinator, entry)
+    self._key = key
     self._waste_type = waste_type
-    self._attr_unique_id = f"{entry.data[LOCATION_ID]}_{slugify(waste_type)}"
+    # Same suffix as before 3.0, when it was the slug of the label.
+    self._attr_unique_id = f"{entry.data[LOCATION_ID]}_{key}"
     self._attr_name = f"{entry.data[CALENDAR_NAME]} {waste_type}"
-    self._attr_icon = WASTE_ICONS.get(waste_type.lower(), DEFAULT_ICON)
+    self._attr_icon = WASTE_ICONS.get(key, DEFAULT_ICON)
 
   async def async_added_to_hass(self) -> None:
     """Refresh just after midnight so the date and countdown roll over."""
@@ -79,7 +82,7 @@ class TRVNextPickupSensor(TRVEntity, SensorEntity):
 
   def _pickups(self) -> list[date]:
     return [
-      pickup.day for pickup in self.coordinator.data if pickup.waste_type == self._waste_type
+      pickup.day for pickup in self.coordinator.data if pickup.key == self._key
     ]
 
   @property

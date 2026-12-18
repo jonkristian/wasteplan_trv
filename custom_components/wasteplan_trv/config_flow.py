@@ -12,7 +12,15 @@ from .api import (
   TRVApiClientCommunicationError,
   TRVApiClientError,
 )
-from .const import CALENDAR_NAME, DOMAIN, LOCATION_ID, LOCATION_NAME, LOGGER
+from .const import (
+  CALENDAR_NAME,
+  DOMAIN,
+  LOCATION_API,
+  LOCATION_API_VERSION,
+  LOCATION_ID,
+  LOCATION_NAME,
+  LOGGER,
+)
 
 
 class TRVConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -68,6 +76,7 @@ class TRVConfigFlow(ConfigFlow, domain=DOMAIN):
           CALENDAR_NAME: user_input[CALENDAR_NAME],
           LOCATION_NAME: address,
           LOCATION_ID: location_id,
+          LOCATION_API: LOCATION_API_VERSION,
         },
       )
 
